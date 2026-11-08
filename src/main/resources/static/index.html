@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevOps Service Catalog &amp; Build Inspector</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --card-dark: #1e293b;
+            --border-dark: #334155;
+            --text-light: #f8fafc;
+        }
+        body {
+            background-color: #f1f5f9;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            color: #334155;
+        }
+        .navbar-brand {
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+        .banner-pipeline {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .stat-card {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: transform 0.2s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+        }
+        .badge-commit {
+            font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            background-color: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 4px 8px;
+            border-radius: 6px;
+        }
+        .status-badge {
+            font-size: 0.85rem;
+            padding: 0.35rem 0.65rem;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+        .status-HEALTHY { background-color: #dcfce7; color: #166534; }
+        .status-DEGRADED { background-color: #fef9c3; color: #854d0e; }
+        .status-DOWN { background-color: #fee2e2; color: #991b1b; }
+        .table-card {
+            border-radius: 12px;
+            border: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="#">
+                <i class="bi bi-box-seam-fill text-primary"></i>
+                DevOps Catalog
+            </a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="badge bg-secondary" id="envBadge">Loading Env...</span>
+                <span class="badge bg-success" id="actuatorBadge">
+                    <i class="bi bi-heart-pulse-fill me-1"></i>Actuator: <span id="healthStatus">CHECKING</span>
+                </span>
+                <button class="btn btn-sm btn-outline-light" onclick="refreshData()">
+                    <i class="bi bi-arrow-clockwise"></i> Refresh
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 py-4">
+
+        <!-- CI/CD Build Stamping Banner -->
+        <div class="banner-pipeline">
+            <div class="row align-items-center">
+                <div class="col-md-7">
+                    <h3 class="fw-bold mb-2 text-white">
+                        <i class="bi bi-lightning-charge-fill text-warning me-2"></i>Live Pipeline Build Inspector
+                    </h3>
+                    <p class="text-secondary mb-3">
+                        This application dynamically reflects the Jenkins CI/CD build number, Git commit SHA, and target deployment environment.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <span><strong>Build:</strong> <span class="badge-commit" id="infoBuild">--</span></span>
+                        <span><strong>Git SHA:</strong> <span class="badge-commit" id="infoCommit">--</span></span>
+                        <span><strong>Version:</strong> <span class="badge-commit" id="infoVersion">--</span></span>
+                        <span><strong>Uptime:</strong> <span class="badge-commit" id="infoUptime">--</span></span>
+                    </div>
+                </div>
+                <div class="col-md-5 text-md-end mt-3 mt-md-0">
+                    <a href="/actuator/health" target="_blank" class="btn btn-outline-info btn-sm me-2">
+                        <i class="bi bi-activity"></i> /actuator/health
+                    </a>
+                    <a href="/api/v1/system/info" target="_blank" class="btn btn-outline-light btn-sm">
+                        <i class="bi bi-code-slash"></i> /api/v1/system/info
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Metric Stat Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card stat-card p-3">
+                    <span class="text-muted small fw-bold">TOTAL SERVICES</span>
+                    <h3 class="fw-bold mt-1 mb-0" id="statTotal">0</h3>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card stat-card p-3 border-start border-4 border-success">
+                    <span class="text-muted small fw-bold">HEALTHY</span>
+                    <h3 class="fw-bold text-success mt-1 mb-0" id="statHealthy">0</h3>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card stat-card p-3 border-start border-4 border-warning">
+                    <span class="text-muted small fw-bold">DEGRADED</span>
+                    <h3 class="fw-bold text-warning mt-1 mb-0" id="statDegraded">0</h3>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card stat-card p-3 border-start border-4 border-danger">
+                    <span class="text-muted small fw-bold">DOWN</span>
+                    <h3 class="fw-bold text-danger mt-1 mb-0" id="statDown">0</h3>
+                </div>
+            </div>
+        </div>
+
+        <!-- Services Management Table -->
+        <div class="card table-card">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold">
+                    <i class="bi bi-hdd-network text-primary me-2"></i>Monitored Service Inventory
+                </h5>
+                <div class="d-flex gap-2">
+                    <select class="form-select form-select-sm" id="envFilter" onchange="loadServices()" style="width: auto;">
+                        <option value="">All Environments</option>
+                        <option value="prod">Production</option>
+                        <option value="staging">Staging</option>
+                        <option value="dev">Development</option>
+                    </select>
+                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addServiceModal">
+                        <i class="bi bi-plus-circle me-1"></i> Register Service
+                    </button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Service ID</th>
+                            <th>Name</th>
+                            <th>Environment</th>
+                            <th>Status</th>
+                            <th>Host:Port</th>
+                            <th>Owner Team</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="servicesTableBody">
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">Loading services...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Register Service -->
+    <div class="modal fade" id="addServiceModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Register New Service</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="addServiceForm" onsubmit="handleCreateService(event)">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Service Name</label>
+                            <input type="text" class="form-control" id="formName" required placeholder="e.g. inventory-api">
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Environment</label>
+                                <select class="form-select" id="formEnv" required>
+                                    <option value="dev">Development</option>
+                                    <option value="staging">Staging</option>
+                                    <option value="prod">Production</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Status</label>
+                                <select class="form-select" id="formStatus" required>
+                                    <option value="HEALTHY">HEALTHY</option>
+                                    <option value="DEGRADED">DEGRADED</option>
+                                    <option value="DOWN">DOWN</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold">Host / Hostname</label>
+                                <input type="text" class="form-control" id="formHost" required placeholder="api.service.internal">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Port</label>
+                                <input type="number" class="form-control" id="formPort" required value="8080" min="1" max="65535">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Owner Team</label>
+                            <input type="text" class="form-control" id="formTeam" required placeholder="e.g. Platform-Ops">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Service</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap Bundle JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        async function fetchSystemInfo() {
+            try {
+                const res = await fetch('/api/v1/system/info');
+                if (res.ok) {
+                    const data = await res.json();
+                    document.getElementById('infoBuild').textContent = data.buildNumber;
+                    document.getElementById('infoCommit').textContent = data.gitCommit;
+                    document.getElementById('infoVersion').textContent = data.version;
+                    document.getElementById('infoUptime').textContent = data.uptimeSeconds + 's';
+                    
+                    const envBadge = document.getElementById('envBadge');
+                    envBadge.textContent = data.environment.toUpperCase();
+                    envBadge.className = 'badge ' + (data.environment === 'prod' ? 'bg-danger' : 'bg-primary');
+                }
+            } catch (e) {
+                console.error("Failed to fetch system info", e);
+            }
+        }
+
+        async function fetchHealth() {
+            try {
+                const res = await fetch('/actuator/health');
+                const badge = document.getElementById('actuatorBadge');
+                const statusSpan = document.getElementById('healthStatus');
+                if (res.ok) {
+                    const data = await res.json();
+                    statusSpan.textContent = data.status;
+                    badge.className = data.status === 'UP' ? 'badge bg-success' : 'badge bg-warning';
+                } else {
+                    statusSpan.textContent = 'ERROR';
+                    badge.className = 'badge bg-danger';
+                }
+            } catch (e) {
+                document.getElementById('healthStatus').textContent = 'UNREACHABLE';
+                document.getElementById('actuatorBadge').className = 'badge bg-danger';
+            }
+        }
+
+        async function fetchMetrics() {
+            try {
+                const res = await fetch('/api/v1/services/metrics');
+                if (res.ok) {
+                    const m = await res.json();
+                    document.getElementById('statTotal').textContent = m.total || 0;
+                    document.getElementById('statHealthy').textContent = m.healthy || 0;
+                    document.getElementById('statDegraded').textContent = m.degraded || 0;
+                    document.getElementById('statDown').textContent = m.down || 0;
+                }
+            } catch (e) {
+                console.error("Failed to fetch metrics", e);
+            }
+        }
+
+        async function loadServices() {
+            const env = document.getElementById('envFilter').value;
+            const url = env ? `/api/v1/services?environment=${encodeURIComponent(env)}` : '/api/v1/services';
+            const tbody = document.getElementById('servicesTableBody');
+
+            try {
+                const res = await fetch(url);
+                if (res.ok) {
+                    const list = await res.json();
+                    if (list.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No services found.</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = list.map(s => `
+                        <tr>
+                            <td><code>${s.id}</code></td>
+                            <td class="fw-semibold">${s.name}</td>
+                            <td><span class="badge bg-secondary">${s.environment}</span></td>
+                            <td><span class="status-badge status-${s.status}">${s.status}</span></td>
+                            <td><code>${s.host}:${s.port}</code></td>
+                            <td>${s.ownerTeam}</td>
+                            <td class="text-end">
+                                <button class="btn btn-outline-danger btn-sm" onclick="deleteService('${s.id}')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error loading services.</td></tr>';
+            }
+        }
+
+        async function handleCreateService(event) {
+            event.preventDefault();
+            const payload = {
+                name: document.getElementById('formName').value,
+                environment: document.getElementById('formEnv').value,
+                status: document.getElementById('formStatus').value,
+                host: document.getElementById('formHost').value,
+                port: parseInt(document.getElementById('formPort').value, 10),
+                ownerTeam: document.getElementById('formTeam').value
+            };
+
+            try {
+                const res = await fetch('/api/v1/services', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    bootstrap.Modal.getInstance(document.getElementById('addServiceModal')).hide();
+                    document.getElementById('addServiceForm').reset();
+                    refreshData();
+                } else {
+                    alert('Error creating service');
+                }
+            } catch (e) {
+                alert('Request failed');
+            }
+        }
+
+        async function deleteService(id) {
+            if (!confirm(`Are you sure you want to delete ${id}?`)) return;
+            try {
+                const res = await fetch(`/api/v1/services/${id}`, { method: 'DELETE' });
+                if (res.ok) {
+                    refreshData();
+                }
+            } catch (e) {
+                alert('Failed to delete service');
+            }
+        }
+
+        function refreshData() {
+            fetchSystemInfo();
+            fetchHealth();
+            fetchMetrics();
+            loadServices();
+        }
+
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', refreshData);
+    </script>
+</body>
+</html>
