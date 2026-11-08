@@ -2,18 +2,21 @@ pipeline {
     agent any
 
     environment {
-        // Docker registry configuration (Replace with your Docker Hub username)
+        // Docker configuration
         DOCKER_REGISTRY_USER = 'your-dockerhub-username'
         IMAGE_NAME           = 'devops-catalog'
         CONTAINER_NAME       = 'devops-catalog-app'
         APP_PORT             = '8080'
         
-        // Jenkins Credentials ID for Docker Hub (Configured under Jenkins -> Manage Credentials)
+        // Jenkins Credentials ID for Docker Hub (Optional)
         DOCKER_HUB_CREDS_ID  = 'dockerhub-credentials'
         
         // Dynamic build tagging
         SHORT_COMMIT         = "${sh(script: 'git rev-parse --short HEAD || echo local', returnStdout: true).trim()}"
         IMAGE_TAG            = "${BUILD_NUMBER}-${SHORT_COMMIT}"
+
+        // Notification Webhook (Optional: add secret text credential in Jenkins or set env var)
+        WEBHOOK_URL          = credentials('alert-webhook-url') ?: ''
     }
 
     options {
@@ -57,10 +60,24 @@ pipeline {
             }
         }
 
+        stage('Security Scan (Trivy DevSecOps)') {
+            steps {
+                echo "🛡️ Running Trivy vulnerability scan on ${DOCKER_REGISTRY_USER}/${IMAGE_NAME}:${IMAGE_TAG}..."
+                sh """
+                    docker run --rm \
+                        -v /var/run/docker.sock:/var/run/docker.sock \
+                        aquasec/trivy:latest image \
+                        --severity HIGH,CRITICAL \
+                        --scanners vuln \
+                        --exit-code 0 \
+                        ${DOCKER_REGISTRY_USER}/${IMAGE_NAME}:${IMAGE_TAG} || true
+                """
+            }
+        }
+
         stage('Push to Docker Hub') {
             when {
                 expression { 
-                    // Set to true or ensure credentials exist before running push in your Jenkins instance
                     return fileExists('.push-enabled') || env.PUSH_TO_DOCKERHUB == 'true'
                 }
             }
@@ -121,9 +138,23 @@ pipeline {
         success {
             echo "🎉 Pipeline finished successfully!"
             echo "Application is live at: http://localhost:${APP_PORT}"
+            sh '''
+                if [ -n "$WEBHOOK_URL" ]; then
+                    curl -s -H "Content-Type: application/json" -X POST \
+                        -d "{\\"content\\": \\"✅ **Build #${BUILD_NUMBER} SUCCESS**\\\\n- Commit: \`${SHORT_COMMIT}\`\\\\n- Live at: http://localhost:${APP_PORT}\\"}" \
+                        "$WEBHOOK_URL" || true
+                fi
+            '''
         }
         failure {
             echo "❌ Pipeline failed! Please inspect logs above."
+            sh '''
+                if [ -n "$WEBHOOK_URL" ]; then
+                    curl -s -H "Content-Type: application/json" -X POST \
+                        -d "{\\"content\\": \\"❌ **Build #${BUILD_NUMBER} FAILED**\\\\n- Commit: \`${SHORT_COMMIT}\`\\\\n- Inspect Jenkins logs for details.\\"}" \
+                        "$WEBHOOK_URL" || true
+                fi
+            '''
         }
         always {
             echo "🧹 Cleaning up unused Docker images..."
