@@ -14,9 +14,6 @@ pipeline {
         // Dynamic build tagging
         SHORT_COMMIT         = "${sh(script: 'git rev-parse --short HEAD || echo local', returnStdout: true).trim()}"
         IMAGE_TAG            = "${BUILD_NUMBER}-${SHORT_COMMIT}"
-
-        // Notification Webhook (Optional: add secret text credential in Jenkins or set env var)
-        WEBHOOK_URL          = credentials('alert-webhook-url') ?: ''
     }
 
     options {
@@ -139,9 +136,9 @@ pipeline {
             echo "🎉 Pipeline finished successfully!"
             echo "Application is live at: http://localhost:${APP_PORT}"
             sh '''
-                if [ -n "$WEBHOOK_URL" ]; then
+                if [ -n "${WEBHOOK_URL:-}" ]; then
                     curl -s -H "Content-Type: application/json" -X POST \
-                        -d "{\\"content\\": \\"✅ **Build #${BUILD_NUMBER} SUCCESS**\\\\n- Commit: \`${SHORT_COMMIT}\`\\\\n- Live at: http://localhost:${APP_PORT}\\"}" \
+                        -d "{\\"content\\": \\"Build #${BUILD_NUMBER} SUCCESS on commit ${SHORT_COMMIT}. Live at http://localhost:${APP_PORT}\\"}" \
                         "$WEBHOOK_URL" || true
                 fi
             '''
@@ -149,9 +146,9 @@ pipeline {
         failure {
             echo "❌ Pipeline failed! Please inspect logs above."
             sh '''
-                if [ -n "$WEBHOOK_URL" ]; then
+                if [ -n "${WEBHOOK_URL:-}" ]; then
                     curl -s -H "Content-Type: application/json" -X POST \
-                        -d "{\\"content\\": \\"❌ **Build #${BUILD_NUMBER} FAILED**\\\\n- Commit: \`${SHORT_COMMIT}\`\\\\n- Inspect Jenkins logs for details.\\"}" \
+                        -d "{\\"content\\": \\"Build #${BUILD_NUMBER} FAILED on commit ${SHORT_COMMIT}. Inspect Jenkins logs.\\"}" \
                         "$WEBHOOK_URL" || true
                 fi
             '''
