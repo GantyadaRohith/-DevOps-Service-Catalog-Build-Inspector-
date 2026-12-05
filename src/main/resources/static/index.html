@@ -1,386 +1,1023 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <title>DevOps Service Catalog &amp; Build Inspector</title>
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script>
+        // Apply the saved or system theme before first paint so the page never flashes.
+        (function () {
+            var saved = null;
+            try { saved = localStorage.getItem('theme'); } catch (e) {}
+            var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-dark: #0f172a;
-            --card-dark: #1e293b;
-            --border-dark: #334155;
-            --text-light: #f8fafc;
+            --font: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+            --code: ui-monospace, "Cascadia Mono", Consolas, monospace;
+            --r-sm: 8px;
+            --r-lg: 12px;
         }
+
+        [data-theme="light"] {
+            --bg: #f2f4f3;
+            --surface: #ffffff;
+            --raised: #f7f9f8;
+            --ink: #1b2226;
+            --muted: #5a666d;
+            --line: #dbe1df;
+            --brand: #0d6275;
+            --brand-ink: #ffffff;
+            --brand-soft: #e3f0f2;
+            --ok: #2b8a3e;
+            --warn: #a96500;
+            --down: #c92f3b;
+            --ok-soft: #e6f4e9;
+            --warn-soft: #fbf0de;
+            --down-soft: #fbe6e8;
+            --shadow: 0 10px 30px rgba(20, 35, 40, 0.14);
+        }
+
+        [data-theme="dark"] {
+            --bg: #191c1e;
+            --surface: #212528;
+            --raised: #272c30;
+            --ink: #e8ecec;
+            --muted: #9ba7ab;
+            --line: #353b40;
+            --brand: #62b9cb;
+            --brand-ink: #10262b;
+            --brand-soft: #1e353a;
+            --ok: #5cc77a;
+            --warn: #eea641;
+            --down: #f2767d;
+            --ok-soft: #1e3324;
+            --warn-soft: #3a2d17;
+            --down-soft: #3b2224;
+            --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+
         body {
-            background-color: #f1f5f9;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            color: #334155;
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 400 16px/1.5 var(--font);
+            -webkit-font-smoothing: antialiased;
         }
-        .navbar-brand {
-            font-weight: 700;
-            letter-spacing: -0.5px;
+
+        h1, h2, h3, p { margin: 0; }
+        a { color: var(--brand); }
+        code { font-family: var(--code); font-size: 0.9em; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        kbd { font-family: var(--code); font-size: 0.85em; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); }
+
+        .shell { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
+
+        /* ---------- Controls ---------- */
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            min-height: 40px; padding: 0 16px;
+            font: 700 15px/1 var(--font);
+            color: var(--ink); background: var(--surface);
+            border: 1px solid var(--line); border-radius: var(--r-sm);
+            cursor: pointer; white-space: nowrap;
         }
-        .banner-pipeline {
-            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-            color: white;
-            border-radius: 12px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        .btn:hover { background: var(--raised); }
+        .btn-primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+        .btn-primary:hover { background: var(--brand); filter: brightness(1.08); }
+        .btn-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+        .btn-quiet:hover { background: var(--raised); color: var(--ink); }
+        .btn-danger { color: var(--down); }
+        .btn-danger-solid { background: var(--down); border-color: var(--down); color: #fff; }
+        .btn-danger-solid:hover { background: var(--down); filter: brightness(1.08); }
+        .btn-small { min-height: 32px; padding: 0 12px; font-size: 14px; }
+        .btn svg { width: 18px; height: 18px; flex: none; }
+        .btn-icon { width: 40px; padding: 0; }
+        .btn:disabled, .status-option:disabled { opacity: 0.55; cursor: progress; }
+
+        :is(button, input, select, a):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+        input, select {
+            min-height: 40px; padding: 0 12px;
+            font: 400 16px var(--font); color: var(--ink);
+            background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
         }
-        .stat-card {
-            border: none;
-            border-radius: 12px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            transition: transform 0.2s ease;
+        input::placeholder { color: var(--muted); }
+
+        .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; background: var(--muted); }
+        .dot.HEALTHY, .dot.UP { background: var(--ok); }
+        .dot.DEGRADED { background: var(--warn); }
+        .dot.DOWN, .dot.ERROR, .dot.UNREACHABLE { background: var(--down); }
+
+        /* ---------- Header ---------- */
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; }
+        .title h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+        .title p { color: var(--muted); font-size: 15px; }
+        .topbar-actions { display: flex; gap: 8px; align-items: center; }
+        [data-theme="light"] .icon-sun, [data-theme="dark"] .icon-moon { display: none; }
+        .refreshed { color: var(--muted); font-size: 14px; margin-right: 4px; }
+
+        /* ---------- Guide ---------- */
+        .guide {
+            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 24px; align-items: start;
+            padding: 18px 20px; margin-bottom: 20px;
+            background: var(--brand-soft); border-radius: var(--r-lg);
         }
-        .stat-card:hover {
-            transform: translateY(-2px);
+        .guide h2 { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
+        .guide p { font-size: 15px; color: var(--ink); }
+
+        /* ---------- Build card ---------- */
+        .build {
+            display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px;
+            padding: 22px 24px; margin-bottom: 20px;
+            background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
         }
-        .badge-commit {
-            font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            background-color: rgba(255, 255, 255, 0.15);
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            padding: 4px 8px;
-            border-radius: 6px;
+        .build-label { color: var(--muted); font-size: 14px; }
+        .build-title { font-size: 26px; font-weight: 700; line-height: 1.2; margin-top: 2px; letter-spacing: -0.01em; }
+        .build-meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; font-size: 15px; }
+        .build-meta div { display: flex; gap: 6px; align-items: center; }
+        .build-meta dt { color: var(--muted); }
+        .build-meta dd { margin: 0; font-weight: 700; }
+
+        .stages-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+        .stages-head h3 { font-size: 15px; font-weight: 700; }
+        .stages-head span { font-size: 14px; color: var(--muted); }
+        .stages { list-style: none; margin: 12px 0 0; padding: 0; display: flex; }
+        .stages li { flex: 1; position: relative; }
+        .stages li:not(:last-child)::after {
+            content: ""; position: absolute; top: 19px; left: calc(50% + 14px); right: calc(-50% + 14px);
+            height: 2px; background: var(--line);
         }
-        .status-badge {
-            font-size: 0.85rem;
-            padding: 0.35rem 0.65rem;
-            border-radius: 6px;
-            font-weight: 600;
+        .stages li[data-state="passed"]:not(:last-child)::after { background: var(--brand); }
+        .stage {
+            width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px;
+            padding: 6px 2px; background: none; border: 0; border-radius: var(--r-sm);
+            font: 400 14px var(--font); color: var(--muted); cursor: pointer;
         }
-        .status-HEALTHY { background-color: #dcfce7; color: #166534; }
-        .status-DEGRADED { background-color: #fef9c3; color: #854d0e; }
-        .status-DOWN { background-color: #fee2e2; color: #991b1b; }
-        .table-card {
-            border-radius: 12px;
-            border: none;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-            overflow: hidden;
+        .stage .mark {
+            width: 28px; height: 28px; border-radius: 50%;
+            display: grid; place-items: center;
+            border: 2px solid var(--line); background: var(--surface); color: var(--muted);
+        }
+        .stage .mark svg { width: 14px; height: 14px; }
+        .stages li[data-state="passed"] .mark { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
+        .stage:hover { color: var(--ink); }
+        .stage[aria-expanded="true"] { color: var(--ink); font-weight: 700; }
+        .stage[aria-expanded="true"] .mark { box-shadow: 0 0 0 4px var(--brand-soft); }
+        .stage-info { margin-top: 12px; padding: 12px 14px; background: var(--raised); border-radius: var(--r-sm); font-size: 15px; min-height: 48px; }
+        .stage-info strong { font-weight: 700; }
+
+        /* ---------- Toolbar ---------- */
+        .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+        .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+        .tab {
+            display: inline-flex; align-items: center; gap: 8px;
+            min-height: 40px; padding: 0 14px;
+            font: 400 15px var(--font); color: var(--muted);
+            background: transparent; border: 1px solid transparent; border-radius: var(--r-sm);
+            cursor: pointer;
+        }
+        .tab:hover { color: var(--ink); background: var(--surface); }
+        .tab[aria-pressed="true"] { color: var(--ink); background: var(--surface); border-color: var(--line); font-weight: 700; }
+        .tab .count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
+        .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .search { position: relative; }
+        .search input { width: 230px; padding-right: 36px; }
+        .search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+
+        /* ---------- Workspace ---------- */
+        .workspace { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+
+        .list { padding: 6px; }
+        .list-empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+        .item {
+            width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
+            padding: 12px 14px; text-align: left;
+            background: transparent; border: 0; border-radius: var(--r-sm);
+            font: inherit; color: inherit; cursor: pointer;
+        }
+        .item + .item { margin-top: 2px; }
+        .item:hover { background: var(--raised); }
+        .item[aria-selected="true"] { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
+        .item .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .item .sub { grid-column: 2; font-size: 14px; color: var(--muted); }
+        .item .env { grid-row: 1 / span 2; grid-column: 3; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; background: var(--surface); }
+        .item .dot { grid-row: 1 / span 2; }
+
+        .detail { padding: 24px; position: sticky; top: 16px; }
+        .detail-empty { color: var(--muted); padding: 40px 8px; text-align: center; }
+        .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+        .detail-head h2 { font-size: 24px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+        .detail-head p { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+        .status-section { margin-top: 22px; }
+        .section-label { font-size: 14px; color: var(--muted); margin-bottom: 8px; display: block; }
+        .status-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .status-option {
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            min-height: 44px; padding: 0 10px;
+            font: 700 15px var(--font); color: var(--ink);
+            background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+            cursor: pointer;
+        }
+        .status-option:hover { background: var(--raised); }
+        .status-option[aria-checked="true"].HEALTHY { background: var(--ok-soft); border-color: var(--ok); }
+        .status-option[aria-checked="true"].DEGRADED { background: var(--warn-soft); border-color: var(--warn); }
+        .status-option[aria-checked="true"].DOWN { background: var(--down-soft); border-color: var(--down); }
+        .status-help { margin-top: 8px; font-size: 15px; color: var(--muted); }
+
+        .props { margin: 22px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+        .props div { padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
+        .props dt { font-size: 14px; color: var(--muted); }
+        .props dd { margin: 2px 0 0; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .props dd code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+
+        .danger-zone { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .danger-zone p { font-size: 15px; }
+
+        /* ---------- Dialog ---------- */
+        dialog {
+            width: min(500px, calc(100vw - 32px)); padding: 0;
+            color: var(--ink); background: var(--surface);
+            border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
+        }
+        dialog::backdrop { background: rgba(12, 20, 24, 0.5); }
+        .dialog-body { padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+        .dialog-body h2 { grid-column: 1 / -1; font-size: 22px; font-weight: 700; }
+        .dialog-body .intro { grid-column: 1 / -1; color: var(--muted); font-size: 15px; margin-top: -10px; }
+        .wide { grid-column: 1 / -1; }
+        label { display: block; font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+        .dialog-body input, .dialog-body select { width: 100%; background: var(--raised); }
+        .hint { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
+        .form-error { grid-column: 1 / -1; color: var(--down); font-size: 15px; }
+        .form-error:empty { display: none; }
+        .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line); }
+
+        /* ---------- Toasts ---------- */
+        .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 10; width: max-content; max-width: calc(100vw - 32px); }
+        .toast {
+            display: flex; align-items: center; gap: 16px;
+            padding: 12px 12px 12px 18px;
+            background: var(--ink); color: var(--bg);
+            border-radius: var(--r-sm); box-shadow: var(--shadow);
+            font-size: 15px; animation: toast-in 0.2s ease;
+        }
+        .toast button { background: none; border: 0; color: inherit; font: 700 15px var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 4px 6px; }
+        @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+        footer { margin-top: 32px; color: var(--muted); font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
+
+        @media (max-width: 960px) {
+            .guide { grid-template-columns: 1fr; gap: 12px; }
+            .build { grid-template-columns: 1fr; gap: 22px; }
+            .workspace { grid-template-columns: 1fr; }
+            .detail { position: static; }
+        }
+        @media (max-width: 620px) {
+            .shell { padding: 0 14px 40px; }
+            .topbar { flex-wrap: wrap; row-gap: 10px; }
+            .topbar-actions { width: 100%; }
+            #refreshButton { margin-left: auto; }
+            .title p, .refreshed { display: none; }
+            .stage { font-size: 12px; }
+            .search input { width: 100%; }
+            .filters, .search { width: 100%; }
+            .filters select { flex: 1; }
+            .props { grid-template-columns: 1fr; }
+            .dialog-body { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
         }
     </style>
 </head>
 <body>
+<div class="shell">
 
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
-        <div class="container-fluid px-4">
-            <a class="navbar-brand d-flex align-items-center gap-2" href="#">
-                <i class="bi bi-box-seam-fill text-primary"></i>
-                DevOps Catalog
-            </a>
-            <div class="d-flex align-items-center gap-3">
-                <span class="badge bg-secondary" id="envBadge">Loading Env...</span>
-                <span class="badge bg-success" id="actuatorBadge">
-                    <i class="bi bi-heart-pulse-fill me-1"></i>Actuator: <span id="healthStatus">CHECKING</span>
-                </span>
-                <button class="btn btn-sm btn-outline-light" onclick="refreshData()">
-                    <i class="bi bi-arrow-clockwise"></i> Refresh
-                </button>
-            </div>
+    <header class="topbar">
+        <div class="title">
+            <h1>DevOps Catalog</h1>
+            <p>Which build is running, and how every service is doing.</p>
         </div>
-    </nav>
-
-    <div class="container-fluid px-4 py-4">
-
-        <!-- CI/CD Build Stamping Banner -->
-        <div class="banner-pipeline">
-            <div class="row align-items-center">
-                <div class="col-md-7">
-                    <h3 class="fw-bold mb-2 text-white">
-                        <i class="bi bi-lightning-charge-fill text-warning me-2"></i>Live Pipeline Build Inspector
-                    </h3>
-                    <p class="text-secondary mb-3">
-                        This application dynamically reflects the Jenkins CI/CD build number, Git commit SHA, and target deployment environment.
-                    </p>
-                    <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <span><strong>Build:</strong> <span class="badge-commit" id="infoBuild">--</span></span>
-                        <span><strong>Git SHA:</strong> <span class="badge-commit" id="infoCommit">--</span></span>
-                        <span><strong>Version:</strong> <span class="badge-commit" id="infoVersion">--</span></span>
-                        <span><strong>Uptime:</strong> <span class="badge-commit" id="infoUptime">--</span></span>
-                    </div>
-                </div>
-                <div class="col-md-5 text-md-end mt-3 mt-md-0">
-                    <a href="/actuator/health" target="_blank" class="btn btn-outline-info btn-sm me-2">
-                        <i class="bi bi-activity"></i> /actuator/health
-                    </a>
-                    <a href="/api/v1/system/info" target="_blank" class="btn btn-outline-light btn-sm">
-                        <i class="bi bi-code-slash"></i> /api/v1/system/info
-                    </a>
-                </div>
-            </div>
+        <div class="topbar-actions">
+            <span class="refreshed" id="refreshedAt" aria-live="polite"></span>
+            <button class="btn btn-quiet" id="guideToggle" type="button" aria-expanded="true" aria-controls="guide">How this works</button>
+            <button class="btn btn-icon" id="themeButton" type="button" aria-label="Switch to dark theme">
+                <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7z"/></svg>
+                <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2.1M10 16.1v2.1M1.8 10h2.1M16.1 10h2.1M4.2 4.2l1.5 1.5M14.3 14.3l1.5 1.5M4.2 15.8l1.5-1.5M14.3 5.7l1.5-1.5"/></svg>
+            </button>
+            <button class="btn" id="refreshButton" type="button">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13"/></svg>
+                Refresh
+            </button>
         </div>
+    </header>
 
-        <!-- Metric Stat Cards -->
-        <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
-                <div class="card stat-card p-3">
-                    <span class="text-muted small fw-bold">TOTAL SERVICES</span>
-                    <h3 class="fw-bold mt-1 mb-0" id="statTotal">0</h3>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="card stat-card p-3 border-start border-4 border-success">
-                    <span class="text-muted small fw-bold">HEALTHY</span>
-                    <h3 class="fw-bold text-success mt-1 mb-0" id="statHealthy">0</h3>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="card stat-card p-3 border-start border-4 border-warning">
-                    <span class="text-muted small fw-bold">DEGRADED</span>
-                    <h3 class="fw-bold text-warning mt-1 mb-0" id="statDegraded">0</h3>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="card stat-card p-3 border-start border-4 border-danger">
-                    <span class="text-muted small fw-bold">DOWN</span>
-                    <h3 class="fw-bold text-danger mt-1 mb-0" id="statDown">0</h3>
-                </div>
-            </div>
+    <section class="guide" id="guide" aria-label="How this page works">
+        <div>
+            <h2>The build card</h2>
+            <p>Shows which version of this app is running. Select a pipeline stage to see what it does.</p>
         </div>
+        <div>
+            <h2>The service list</h2>
+            <p>Updates on its own every 15 seconds. Filter by status or environment, or search by name, owner or host. Press <kbd>/</kbd> to search.</p>
+        </div>
+        <div>
+            <h2>Service details</h2>
+            <p>Select a service to change its status, copy its endpoint or remove it. Use the arrow keys to move through the list.</p>
+        </div>
+        <button class="btn btn-small btn-quiet" id="guideClose" type="button">Hide</button>
+    </section>
 
-        <!-- Services Management Table -->
-        <div class="card table-card">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="mb-0 fw-bold">
-                    <i class="bi bi-hdd-network text-primary me-2"></i>Monitored Service Inventory
-                </h5>
-                <div class="d-flex gap-2">
-                    <select class="form-select form-select-sm" id="envFilter" onchange="loadServices()" style="width: auto;">
-                        <option value="">All Environments</option>
-                        <option value="prod">Production</option>
-                        <option value="staging">Staging</option>
-                        <option value="dev">Development</option>
-                    </select>
-                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addServiceModal">
-                        <i class="bi bi-plus-circle me-1"></i> Register Service
-                    </button>
-                </div>
+    <section class="build" aria-labelledby="buildTitle">
+        <div>
+            <p class="build-label" id="buildLabel">Running build</p>
+            <h2 class="build-title" id="buildTitle">Loading</h2>
+            <dl class="build-meta">
+                <div><dt>Health</dt><dd><span class="dot" id="healthDot"></span> <span id="healthText">checking</span></dd></div>
+                <div><dt>Commit</dt><dd><code id="metaCommit">--</code></dd></div>
+                <div><dt>Version</dt><dd id="metaVersion">--</dd></div>
+                <div><dt>Up for</dt><dd id="metaUptime">--</dd></div>
+            </dl>
+        </div>
+        <div>
+            <div class="stages-head">
+                <h3>How it got here</h3>
+                <span id="stagesNote"></span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Service ID</th>
-                            <th>Name</th>
-                            <th>Environment</th>
-                            <th>Status</th>
-                            <th>Host:Port</th>
-                            <th>Owner Team</th>
-                            <th class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="servicesTableBody">
-                        <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">Loading services...</td>
-                        </tr>
-                    </tbody>
-                </table>
+            <ol class="stages" id="stages" aria-label="Jenkins pipeline stages"></ol>
+            <p class="stage-info" id="stageInfo" aria-live="polite">Select a stage to see what it does.</p>
+        </div>
+    </section>
+
+    <div class="toolbar">
+        <div class="tabs" role="group" aria-label="Filter by status" id="statusTabs"></div>
+        <div class="filters">
+            <select id="envFilter" aria-label="Filter by environment">
+                <option value="">All environments</option>
+                <option value="prod">Production</option>
+                <option value="staging">Staging</option>
+                <option value="dev">Development</option>
+            </select>
+            <div class="search">
+                <label for="search" class="sr-only">Search services</label>
+                <input id="search" type="search" placeholder="Search services" autocomplete="off">
+                <kbd aria-hidden="true">/</kbd>
             </div>
+            <button class="btn btn-primary" id="openRegister" type="button">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+                Register service
+            </button>
         </div>
     </div>
 
-    <!-- Modal: Register Service -->
-    <div class="modal fade" id="addServiceModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Register New Service</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="addServiceForm" onsubmit="handleCreateService(event)">
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold">Service Name</label>
-                            <input type="text" class="form-control" id="formName" required placeholder="e.g. inventory-api">
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold">Environment</label>
-                                <select class="form-select" id="formEnv" required>
-                                    <option value="dev">Development</option>
-                                    <option value="staging">Staging</option>
-                                    <option value="prod">Production</option>
-                                </select>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label fw-semibold">Status</label>
-                                <select class="form-select" id="formStatus" required>
-                                    <option value="HEALTHY">HEALTHY</option>
-                                    <option value="DEGRADED">DEGRADED</option>
-                                    <option value="DOWN">DOWN</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-md-8">
-                                <label class="form-label fw-semibold">Host / Hostname</label>
-                                <input type="text" class="form-control" id="formHost" required placeholder="api.service.internal">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label fw-semibold">Port</label>
-                                <input type="number" class="form-control" id="formPort" required value="8080" min="1" max="65535">
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold">Owner Team</label>
-                            <input type="text" class="form-control" id="formTeam" required placeholder="e.g. Platform-Ops">
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Save Service</button>
-                    </div>
-                </form>
-            </div>
+    <div class="workspace">
+        <div class="panel list" id="serviceList" role="listbox" aria-label="Services">
+            <p class="list-empty">Loading services</p>
         </div>
+        <section class="panel detail" id="detail" aria-live="polite">
+            <p class="detail-empty">Select a service from the list to see its details.</p>
+        </section>
     </div>
 
-    <!-- Bootstrap Bundle JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        async function fetchSystemInfo() {
-            try {
-                const res = await fetch('/api/v1/system/info');
-                if (res.ok) {
-                    const data = await res.json();
-                    document.getElementById('infoBuild').textContent = data.buildNumber;
-                    document.getElementById('infoCommit').textContent = data.gitCommit;
-                    document.getElementById('infoVersion').textContent = data.version;
-                    document.getElementById('infoUptime').textContent = data.uptimeSeconds + 's';
-                    
-                    const envBadge = document.getElementById('envBadge');
-                    envBadge.textContent = data.environment.toUpperCase();
-                    envBadge.className = 'badge ' + (data.environment === 'prod' ? 'bg-danger' : 'bg-primary');
-                }
-            } catch (e) {
-                console.error("Failed to fetch system info", e);
+    <footer>
+        <span>Raw data:</span>
+        <a href="/api/v1/services" target="_blank" rel="noopener">Services API</a>
+        <a href="/api/v1/system/info" target="_blank" rel="noopener">Build info</a>
+        <a href="/actuator/health" target="_blank" rel="noopener">Health check</a>
+    </footer>
+</div>
+
+<dialog id="registerDialog" aria-labelledby="registerTitle">
+    <form id="registerForm" novalidate>
+        <div class="dialog-body">
+            <h2 id="registerTitle">Register a service</h2>
+            <p class="intro">It appears in the list straight away.</p>
+            <div class="wide">
+                <label for="fName">Service name</label>
+                <input id="fName" name="name" required placeholder="inventory-api" autocomplete="off">
+            </div>
+            <div>
+                <label for="fEnv">Environment</label>
+                <select id="fEnv" name="environment">
+                    <option value="prod">Production</option>
+                    <option value="staging">Staging</option>
+                    <option value="dev" selected>Development</option>
+                </select>
+            </div>
+            <div>
+                <label for="fStatus">Current status</label>
+                <select id="fStatus" name="status">
+                    <option value="HEALTHY">Healthy</option>
+                    <option value="DEGRADED">Degraded</option>
+                    <option value="DOWN">Down</option>
+                </select>
+            </div>
+            <div>
+                <label for="fHost">Host</label>
+                <input id="fHost" name="host" required placeholder="inventory.internal.net" autocomplete="off">
+                <span class="hint">Hostname or IP address</span>
+            </div>
+            <div>
+                <label for="fPort">Port</label>
+                <input id="fPort" name="port" type="number" required value="8080" min="1" max="65535">
+                <span class="hint">1 to 65535</span>
+            </div>
+            <div class="wide">
+                <label for="fTeam">Owner team</label>
+                <input id="fTeam" name="ownerTeam" required placeholder="Platform-Ops" autocomplete="off">
+                <span class="hint">Who to contact when it breaks</span>
+            </div>
+            <p class="form-error" id="formError" role="alert"></p>
+        </div>
+        <div class="dialog-actions">
+            <button class="btn" type="button" id="cancelRegister">Cancel</button>
+            <button class="btn btn-primary" type="submit" id="saveRegister">Register service</button>
+        </div>
+    </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+    const $ = (id) => document.getElementById(id);
+
+    const ENV_NAMES = { prod: 'Production', staging: 'Staging', dev: 'Development' };
+    const STATUS = {
+        HEALTHY: { name: 'Healthy', help: 'Working normally.' },
+        DEGRADED: { name: 'Degraded', help: 'Running, but slow or partly failing. Worth a look.' },
+        DOWN: { name: 'Down', help: 'Not responding. The owner team should be told.' }
+    };
+
+    // Stages taken from the Jenkinsfile, in the order Jenkins runs them.
+    const STAGES = [
+        { name: 'Checkout', text: 'Jenkins pulls the latest commit from the repository.' },
+        { name: 'Test', text: 'Maven compiles the code and runs the unit tests. A failing test stops the pipeline here, so nothing broken gets deployed.' },
+        { name: 'Image', text: 'Docker builds the app image and stamps it with the build number and commit you see on the left.' },
+        { name: 'Scan', text: 'Trivy checks the image for high and critical vulnerabilities. It reports what it finds but does not stop the build.' },
+        { name: 'Push', text: 'The image is uploaded to Docker Hub. This stage only runs when pushing is turned on for the job.' },
+        { name: 'Deploy', text: 'The old container is replaced with the new one, then Jenkins calls the health check until the app answers.' }
+    ];
+
+    const state = { services: [], status: '', env: '', query: '', selectedId: null, confirmingRemove: false, busy: false };
+
+    // Storage can be blocked (private modes, strict settings). The page must still work without it.
+    const store = {
+        get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+        set(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* not saved, still works */ } }
+    };
+
+    function statusInfo(status) {
+        const label = status ? String(status).charAt(0).toUpperCase() + String(status).slice(1).toLowerCase() : 'Unknown';
+        return STATUS[status] || { name: label, help: 'The server reported a status this page does not recognise.' };
+    }
+
+    // Accept only well-formed entries, and fill gaps so one bad record cannot break the page.
+    function normalizeServices(data) {
+        if (!Array.isArray(data)) throw new Error('the service list was not in the expected format');
+        return data
+            .filter((s) => s && typeof s === 'object' && s.id !== undefined && s.id !== null)
+            .map((s) => ({
+                id: String(s.id),
+                name: s.name ? String(s.name) : String(s.id),
+                environment: s.environment ? String(s.environment) : 'unknown',
+                status: s.status ? String(s.status) : 'UNKNOWN',
+                host: s.host ? String(s.host) : 'unknown-host',
+                port: s.port,
+                ownerTeam: s.ownerTeam ? String(s.ownerTeam) : 'No owner',
+                lastUpdated: s.lastUpdated
+            }));
+    }
+
+    function el(tag, props, children) {
+        const node = Object.assign(document.createElement(tag), props || {});
+        if (children) node.append(...children.filter((c) => c !== null && c !== undefined));
+        return node;
+    }
+
+    function svg(path) {
+        const wrap = document.createElement('span');
+        wrap.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' + path + '</svg>';
+        return wrap.firstChild;
+    }
+
+    // A hung server should produce an error, not a page stuck on "Loading".
+    async function request(url, options) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        try {
+            return await fetch(url, Object.assign({ signal: controller.signal }, options || {}));
+        } catch (e) {
+            throw new Error(e.name === 'AbortError' ? 'the server took too long to answer' : 'the server could not be reached');
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function getJson(url) {
+        const res = await request(url);
+        if (!res.ok) throw new Error('the server answered ' + res.status);
+        try { return await res.json(); }
+        catch (e) { throw new Error('the server sent something that is not JSON'); }
+    }
+
+    function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+    function envName(env) { return ENV_NAMES[env] || env; }
+
+    function formatUptime(total) {
+        total = Math.floor(Number(total));
+        if (!Number.isFinite(total) || total < 0) return '--';
+        const d = Math.floor(total / 86400), h = Math.floor(total % 86400 / 3600), m = Math.floor(total % 3600 / 60);
+        if (d) return d + 'd ' + h + 'h';
+        if (h) return h + 'h ' + m + 'm';
+        if (m) return m + ' min';
+        if (total < 5) return 'just started';
+        return total + ' s';
+    }
+
+    function timeAgo(value) {
+        if (value === null || value === undefined) return 'unknown';
+        const ms = typeof value === 'number' ? value * 1000 : Date.parse(value);
+        if (isNaN(ms)) return 'unknown';
+        const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+        if (s < 45) return 'just now';
+        if (s < 3600) return plural(Math.round(s / 60), 'minute') + ' ago';
+        if (s < 86400) return plural(Math.round(s / 3600), 'hour') + ' ago';
+        return plural(Math.round(s / 86400), 'day') + ' ago';
+    }
+
+    /* ---------- Toasts ---------- */
+    function toast(message, action) {
+        const node = el('div', { className: 'toast' }, [el('span', { textContent: message })]);
+        if (action) {
+            const btn = el('button', { type: 'button', textContent: action.label });
+            btn.addEventListener('click', async () => {
+                node.remove();
+                try { await action.run(); }
+                catch (e) { toast('Undo failed: ' + e.message + '.'); }
+            });
+            node.append(btn);
+        }
+        $('toasts').append(node);
+        setTimeout(() => node.remove(), action ? 7000 : 3500);
+    }
+
+    /* ---------- Build card ---------- */
+    const STAGE_STATE_NAMES = { idle: 'not run', passed: 'passed' };
+
+    function renderStages() {
+        $('stages').replaceChildren(...STAGES.map((stage, i) => {
+            const btn = el('button', { type: 'button', className: 'stage' }, [
+                el('span', { className: 'mark' }),
+                el('span', { className: 'stage-name', textContent: stage.name }),
+                el('span', { className: 'sr-only stage-state' })
+            ]);
+            btn.setAttribute('aria-expanded', 'false');
+            btn.setAttribute('aria-controls', 'stageInfo');
+            btn.addEventListener('click', () => showStage(i));
+            return el('li', {}, [btn]);
+        }));
+        setStageStates(STAGES.map(() => 'idle'));
+    }
+
+    // states: idle or passed, one per stage
+    function setStageStates(states) {
+        $('stages').querySelectorAll('li').forEach((li, i) => {
+            li.dataset.state = states[i];
+            const mark = li.querySelector('.mark');
+            mark.replaceChildren();
+            if (states[i] === 'passed') mark.append(svg('<path d="M3.5 8.5l3 3 6-7"/>'));
+            li.querySelector('.stage-state').textContent = ', ' + STAGE_STATE_NAMES[states[i]];
+        });
+    }
+
+    function showStage(index) {
+        const buttons = $('stages').querySelectorAll('.stage');
+        const already = buttons[index].getAttribute('aria-expanded') === 'true';
+        buttons.forEach((b, i) => b.setAttribute('aria-expanded', String(!already && i === index)));
+        const info = $('stageInfo');
+        if (already) { info.textContent = 'Select a stage to see what it does.'; return; }
+        info.replaceChildren(el('strong', { textContent: STAGES[index].name + ': ' }), STAGES[index].text);
+    }
+
+    function applyBuild(info) {
+        // Jenkins stamps a numeric BUILD_NUMBER. Anything else was built outside the pipeline.
+        const fromJenkins = /^\d+$/.test(String(info.buildNumber));
+        $('buildLabel').textContent = 'Running build, ' + (fromJenkins ? 'deployed by Jenkins' : 'not deployed by Jenkins');
+        const env = info.environment || 'an unknown environment';
+        $('buildTitle').textContent = fromJenkins
+            ? 'Build #' + info.buildNumber + ' in ' + env
+            : 'Local build "' + (info.buildNumber || 'unknown') + '" in ' + env;
+        $('metaCommit').textContent = info.gitCommit || '--';
+        $('metaVersion').textContent = info.version || '--';
+        $('metaUptime').textContent = formatUptime(info.uptimeSeconds);
+        $('stagesNote').textContent = fromJenkins ? 'All stages passed' : 'Skipped for local builds';
+        setStageStates(STAGES.map(() => (fromJenkins ? 'passed' : 'idle')));
+    }
+
+    let buildRequest = 0;
+    async function loadBuild() {
+        const id = ++buildRequest;
+        try {
+            const info = await getJson('/api/v1/system/info');
+            if (id !== buildRequest) return true;
+            if (!info || typeof info !== 'object') throw new Error('unexpected build info');
+            applyBuild(info);
+            return true;
+        } catch (e) {
+            if (id !== buildRequest) return false;
+            $('buildLabel').textContent = 'Could not load build info: ' + e.message;
+            $('buildTitle').textContent = 'Build details unavailable';
+            ['metaCommit', 'metaVersion', 'metaUptime'].forEach((id) => { $(id).textContent = '--'; });
+            $('stagesNote').textContent = '';
+            setStageStates(STAGES.map(() => 'idle'));
+            return false;
+        }
+    }
+
+    async function loadHealth() {
+        let s;
+        try {
+            const res = await request('/actuator/health');
+            let body = null;
+            try { body = await res.json(); } catch (e) { /* not JSON */ }
+            s = body && typeof body.status === 'string' ? body.status : (res.ok ? 'UNKNOWN' : 'ERROR');
+        } catch (e) {
+            s = 'UNREACHABLE';
+        }
+        $('healthDot').className = 'dot ' + s;
+        $('healthText').textContent = { UP: 'up', DOWN: 'down', ERROR: 'error', UNREACHABLE: 'unreachable', UNKNOWN: 'unknown' }[s] || s.toLowerCase();
+        return s !== 'UNREACHABLE';
+    }
+
+    /* ---------- Service list ---------- */
+    function visibleServices() {
+        const q = state.query.trim().toLowerCase();
+        return state.services
+            .filter((s) => !state.status || s.status === state.status)
+            .filter((s) => !state.env || s.environment === state.env)
+            .filter((s) => !q || [s.name, s.id, s.ownerTeam, s.host].some((v) => String(v).toLowerCase().includes(q)))
+            .sort((a, b) => {
+                const rank = { DOWN: 0, DEGRADED: 1, HEALTHY: 3 };
+                const ra = rank[a.status] ?? 2, rb = rank[b.status] ?? 2;
+                return (ra - rb) || a.name.localeCompare(b.name);
+            });
+    }
+
+    function renderTabs() {
+        const counts = { '': state.services.length, HEALTHY: 0, DEGRADED: 0, DOWN: 0 };
+        state.services.forEach((s) => { if (s.status in counts) counts[s.status]++; });
+        const tabs = [['', 'All'], ['HEALTHY', 'Healthy'], ['DEGRADED', 'Degraded'], ['DOWN', 'Down']];
+        $('statusTabs').replaceChildren(...tabs.map(([key, label]) => {
+            const btn = el('button', { type: 'button', className: 'tab' }, [
+                key ? el('span', { className: 'dot ' + key }) : null,
+                label,
+                el('span', { className: 'count', textContent: counts[key] })
+            ]);
+            btn.setAttribute('aria-pressed', String(state.status === key));
+            btn.addEventListener('click', () => { state.status = key; renderTabs(); renderList(); });
+            return btn;
+        }));
+    }
+
+    function renderList() {
+        const list = $('serviceList');
+        const items = visibleServices();
+
+        if (!state.services.length) {
+            list.replaceChildren(el('p', { className: 'list-empty', textContent: 'No services yet. Use Register service to add the first one.' }));
+            return;
+        }
+        if (!items.length) {
+            const clear = el('button', { type: 'button', className: 'btn btn-small', textContent: 'Clear filters' });
+            clear.addEventListener('click', clearFilters);
+            list.replaceChildren(el('div', { className: 'list-empty' }, [el('p', { textContent: 'No services match these filters.' }), el('p', {}, [clear])]));
+            return;
+        }
+
+        // Exactly one item is reachable with Tab: the selected one if visible, otherwise the first.
+        const focusId = items.some((s) => s.id === state.selectedId) ? state.selectedId : items[0].id;
+        list.replaceChildren(...items.map((s) => {
+            const item = el('button', { type: 'button', className: 'item', role: 'option' }, [
+                el('span', { className: 'dot ' + s.status, title: statusInfo(s.status).name }),
+                el('span', { className: 'name', textContent: s.name }),
+                el('span', { className: 'env', textContent: s.environment }),
+                el('span', { className: 'sub', textContent: statusInfo(s.status).name + ', owned by ' + s.ownerTeam })
+            ]);
+            item.dataset.id = s.id;
+            item.setAttribute('aria-selected', String(s.id === state.selectedId));
+            item.tabIndex = s.id === focusId ? 0 : -1;
+            item.addEventListener('click', () => select(s.id, true));
+            return item;
+        }));
+    }
+
+    function clearFilters() {
+        state.status = ''; state.env = ''; state.query = '';
+        $('envFilter').value = ''; $('search').value = '';
+        renderTabs(); renderList();
+    }
+
+    // Arrow keys move through the list.
+    $('serviceList').addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const items = [...$('serviceList').querySelectorAll('.item')];
+        if (!items.length) return;
+        e.preventDefault();
+        const current = items.indexOf(document.activeElement);
+        const next = items[Math.min(items.length - 1, Math.max(0, current + (e.key === 'ArrowDown' ? 1 : -1)))];
+        select(next.dataset.id, false);
+        $('serviceList').querySelector('[data-id="' + CSS.escape(next.dataset.id) + '"]').focus();
+    });
+
+    function select(id, scroll) {
+        state.selectedId = id;
+        state.confirmingRemove = false;
+        renderList();
+        renderDetail();
+        if (scroll && window.matchMedia('(max-width: 960px)').matches) {
+            $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    /* ---------- Detail panel ---------- */
+    function renderDetail() {
+        const panel = $('detail');
+        const s = state.services.find((x) => x.id === state.selectedId);
+        if (!s) {
+            panel.replaceChildren(el('p', { className: 'detail-empty', textContent: state.services.length ? 'Select a service from the list to see its details.' : 'Register a service to see its details here.' }));
+            return;
+        }
+
+        const picker = el('div', { className: 'status-picker', role: 'radiogroup' });
+        picker.setAttribute('aria-label', 'Status of ' + s.name);
+        Object.keys(STATUS).forEach((key) => {
+            const opt = el('button', { type: 'button', className: 'status-option ' + key, role: 'radio' }, [el('span', { className: 'dot ' + key }), STATUS[key].name]);
+            opt.setAttribute('aria-checked', String(s.status === key));
+            opt.disabled = state.busy;
+            opt.addEventListener('click', () => { if (s.status !== key && !state.busy) updateStatus(s, key); });
+            picker.append(opt);
+        });
+
+        const endpoint = s.host + (s.port !== undefined && s.port !== null ? ':' + s.port : '');
+        const copy = el('button', { type: 'button', className: 'btn btn-small', textContent: 'Copy' });
+        copy.setAttribute('aria-label', 'Copy endpoint ' + endpoint);
+        copy.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(endpoint); toast('Copied ' + endpoint); }
+            catch (e) { toast('Copy failed. Select the text and copy it manually.'); }
+        });
+
+        const danger = el('div', { className: 'danger-zone' });
+        if (state.confirmingRemove) {
+            const yes = el('button', { type: 'button', className: 'btn btn-small btn-danger-solid', textContent: 'Remove' });
+            const no = el('button', { type: 'button', className: 'btn btn-small', textContent: 'Keep it' });
+            yes.disabled = state.busy;
+            yes.addEventListener('click', () => { if (!state.busy) removeService(s); });
+            no.addEventListener('click', () => { state.confirmingRemove = false; renderDetail(); });
+            danger.append(el('p', { textContent: 'Remove ' + s.name + ' from the catalog?' }), el('div', { className: 'filters' }, [no, yes]));
+            setTimeout(() => no.focus(), 0);
+        } else {
+            const remove = el('button', { type: 'button', className: 'btn btn-small btn-danger', textContent: 'Remove service' });
+            remove.addEventListener('click', () => { state.confirmingRemove = true; renderDetail(); });
+            danger.append(el('p', { className: 'status-help', textContent: 'Stopped using this service? Remove it from the catalog.' }), remove);
+        }
+
+        panel.replaceChildren(
+            el('div', { className: 'detail-head' }, [
+                el('div', {}, [el('h2', { textContent: s.name }), el('p', {}, [el('code', { textContent: s.id })])])
+            ]),
+            el('div', { className: 'status-section' }, [
+                el('span', { className: 'section-label', textContent: 'Status. Select a different one to update it.' }),
+                picker,
+                el('p', { className: 'status-help', textContent: statusInfo(s.status).help })
+            ]),
+            el('dl', { className: 'props' }, [
+                el('div', {}, [el('dt', { textContent: 'Environment' }), el('dd', { textContent: envName(s.environment) })]),
+                el('div', {}, [el('dt', { textContent: 'Owner team' }), el('dd', { textContent: s.ownerTeam })]),
+                el('div', {}, [el('dt', { textContent: 'Endpoint' }), el('dd', {}, [el('code', { textContent: endpoint, title: endpoint }), copy])]),
+                el('div', {}, [el('dt', { textContent: 'Last updated' }), el('dd', { textContent: timeAgo(s.lastUpdated) })])
+            ]),
+            danger
+        );
+    }
+
+    /* ---------- API actions ---------- */
+    function payloadOf(s, overrides) {
+        return Object.assign({ id: s.id, name: s.name, environment: s.environment, status: s.status, host: s.host, port: s.port, ownerTeam: s.ownerTeam }, overrides || {});
+    }
+
+    async function save(payload) {
+        const res = await request('/api/v1/services', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('the server answered ' + res.status);
+        return res.json();
+    }
+
+    // The API has no update endpoint; registering with the same id replaces the entry.
+    async function updateStatus(s, status) {
+        const previous = s.status;
+        state.busy = true;
+        renderDetail();
+        try {
+            await save(payloadOf(s, { status }));
+            await loadServices();
+            toast(s.name + ' marked ' + STATUS[status].name.toLowerCase(), {
+                label: 'Undo',
+                run: async () => { await save(payloadOf(s, { status: previous })); await loadServices(); }
+            });
+        } catch (e) {
+            toast('Status not changed: ' + e.message + '.');
+        } finally {
+            state.busy = false;
+            renderDetail();
+        }
+    }
+
+    async function removeService(s) {
+        state.busy = true;
+        renderDetail();
+        try {
+            const res = await request('/api/v1/services/' + encodeURIComponent(s.id), { method: 'DELETE' });
+            if (!res.ok) throw new Error('the server answered ' + res.status);
+            state.selectedId = null;
+            await loadServices();
+            toast('Removed ' + s.name, {
+                label: 'Undo',
+                run: async () => { await save(payloadOf(s)); state.selectedId = s.id; await loadServices(); }
+            });
+        } catch (e) {
+            toast(s.name + ' was not removed: ' + e.message + '.');
+        } finally {
+            state.busy = false;
+            renderDetail();
+        }
+    }
+
+    let servicesRequest = 0;
+    let lastServicesFingerprint = '';
+    async function loadServices() {
+        const id = ++servicesRequest;
+        try {
+            const data = normalizeServices(await getJson('/api/v1/services'));
+            if (id !== servicesRequest) return true;
+            // Auto-refresh runs often. If nothing changed, leave the page alone so focus and scroll stay put.
+            const fingerprint = JSON.stringify(data);
+            if (fingerprint === lastServicesFingerprint && $('serviceList').querySelector('.item')) {
+                // Still refresh relative times like "5 minutes ago", unless someone is using the panel.
+                if (!$('detail').contains(document.activeElement) && !state.confirmingRemove) renderDetail();
+                return true;
             }
-        }
-
-        async function fetchHealth() {
-            try {
-                const res = await fetch('/actuator/health');
-                const badge = document.getElementById('actuatorBadge');
-                const statusSpan = document.getElementById('healthStatus');
-                if (res.ok) {
-                    const data = await res.json();
-                    statusSpan.textContent = data.status;
-                    badge.className = data.status === 'UP' ? 'badge bg-success' : 'badge bg-warning';
-                } else {
-                    statusSpan.textContent = 'ERROR';
-                    badge.className = 'badge bg-danger';
-                }
-            } catch (e) {
-                document.getElementById('healthStatus').textContent = 'UNREACHABLE';
-                document.getElementById('actuatorBadge').className = 'badge bg-danger';
+            lastServicesFingerprint = fingerprint;
+            const focusedId = document.activeElement && document.activeElement.closest('#serviceList') ? document.activeElement.dataset.id : null;
+            state.services = data;
+            if (state.selectedId && !state.services.some((s) => s.id === state.selectedId)) state.selectedId = null;
+            // On wide screens, open the most urgent service so the details panel is never empty.
+            if (!state.selectedId && window.matchMedia('(min-width: 961px)').matches) {
+                const first = visibleServices()[0];
+                if (first) state.selectedId = first.id;
             }
-        }
-
-        async function fetchMetrics() {
-            try {
-                const res = await fetch('/api/v1/services/metrics');
-                if (res.ok) {
-                    const m = await res.json();
-                    document.getElementById('statTotal').textContent = m.total || 0;
-                    document.getElementById('statHealthy').textContent = m.healthy || 0;
-                    document.getElementById('statDegraded').textContent = m.degraded || 0;
-                    document.getElementById('statDown').textContent = m.down || 0;
-                }
-            } catch (e) {
-                console.error("Failed to fetch metrics", e);
+            renderTabs();
+            renderList();
+            renderDetail();
+            if (focusedId) {
+                const again = $('serviceList').querySelector('[data-id="' + CSS.escape(focusedId) + '"]');
+                if (again) again.focus();
             }
+            return true;
+        } catch (e) {
+            if (id !== servicesRequest) return false;
+            // Do not leave stale details on screen that someone could act on.
+            lastServicesFingerprint = '';
+            state.services = [];
+            state.selectedId = null;
+            renderTabs();
+            $('serviceList').replaceChildren(el('p', { className: 'list-empty', textContent: 'Could not load services: ' + e.message + '. Select Refresh to try again.' }));
+            $('detail').replaceChildren(el('p', { className: 'detail-empty', textContent: 'Service details will appear here once the list loads.' }));
+            return false;
         }
+    }
 
-        async function loadServices() {
-            const env = document.getElementById('envFilter').value;
-            const url = env ? `/api/v1/services?environment=${encodeURIComponent(env)}` : '/api/v1/services';
-            const tbody = document.getElementById('servicesTableBody');
+    /* ---------- Filters ---------- */
+    $('envFilter').addEventListener('change', (e) => { state.env = e.target.value; renderList(); });
+    $('search').addEventListener('input', (e) => { state.query = e.target.value; renderList(); });
+    document.addEventListener('keydown', (e) => {
+        const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+        if (e.key === '/' && !typing && !$('registerDialog').open) { e.preventDefault(); $('search').focus(); }
+    });
 
-            try {
-                const res = await fetch(url);
-                if (res.ok) {
-                    const list = await res.json();
-                    if (list.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No services found.</td></tr>';
-                        return;
-                    }
-                    tbody.innerHTML = list.map(s => `
-                        <tr>
-                            <td><code>${s.id}</code></td>
-                            <td class="fw-semibold">${s.name}</td>
-                            <td><span class="badge bg-secondary">${s.environment}</span></td>
-                            <td><span class="status-badge status-${s.status}">${s.status}</span></td>
-                            <td><code>${s.host}:${s.port}</code></td>
-                            <td>${s.ownerTeam}</td>
-                            <td class="text-end">
-                                <button class="btn btn-outline-danger btn-sm" onclick="deleteService('${s.id}')">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    `).join('');
-                }
-            } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error loading services.</td></tr>';
-            }
+    /* ---------- Register dialog ---------- */
+    const dialog = $('registerDialog');
+    const form = $('registerForm');
+
+    $('openRegister').addEventListener('click', () => {
+        $('formError').textContent = '';
+        dialog.showModal();
+        $('fName').focus();
+    });
+    $('cancelRegister').addEventListener('click', () => dialog.close());
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        form.querySelectorAll('input:not([type="number"])').forEach((input) => {
+            input.setCustomValidity(input.required && !input.value.trim() ? 'empty' : '');
+        });
+        const invalid = form.querySelector(':invalid');
+        if (invalid) {
+            $('formError').textContent = invalid.name === 'port'
+                ? 'Port must be a number from 1 to 65535.'
+                : 'Fill in ' + form.querySelector('label[for="' + invalid.id + '"]').textContent.toLowerCase() + '.';
+            invalid.focus();
+            return;
         }
-
-        async function handleCreateService(event) {
-            event.preventDefault();
-            const payload = {
-                name: document.getElementById('formName').value,
-                environment: document.getElementById('formEnv').value,
-                status: document.getElementById('formStatus').value,
-                host: document.getElementById('formHost').value,
-                port: parseInt(document.getElementById('formPort').value, 10),
-                ownerTeam: document.getElementById('formTeam').value
-            };
-
-            try {
-                const res = await fetch('/api/v1/services', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                if (res.ok) {
-                    bootstrap.Modal.getInstance(document.getElementById('addServiceModal')).hide();
-                    document.getElementById('addServiceForm').reset();
-                    refreshData();
-                } else {
-                    alert('Error creating service');
-                }
-            } catch (e) {
-                alert('Request failed');
-            }
+        const data = Object.fromEntries(new FormData(form));
+        $('saveRegister').disabled = true;
+        try {
+            const created = await save({
+                name: data.name.trim(),
+                environment: data.environment,
+                status: data.status,
+                host: data.host.trim(),
+                port: Number(data.port),
+                ownerTeam: data.ownerTeam.trim()
+            });
+            dialog.close();
+            form.reset();
+            clearFilters();
+            state.selectedId = created.id;
+            await loadServices();
+            toast('Registered ' + created.name);
+        } catch (err) {
+            $('formError').textContent = 'Not registered: ' + err.message + '. Check the fields and try again.';
+        } finally {
+            $('saveRegister').disabled = false;
         }
+    });
 
-        async function deleteService(id) {
-            if (!confirm(`Are you sure you want to delete ${id}?`)) return;
-            try {
-                const res = await fetch(`/api/v1/services/${id}`, { method: 'DELETE' });
-                if (res.ok) {
-                    refreshData();
-                }
-            } catch (e) {
-                alert('Failed to delete service');
-            }
-        }
+    /* ---------- Guide ---------- */
+    function setGuide(open) {
+        $('guide').hidden = !open;
+        $('guideToggle').setAttribute('aria-expanded', String(open));
+        store.set('guideHidden', open ? '' : '1');
+    }
+    $('guideToggle').addEventListener('click', () => setGuide($('guide').hidden));
+    $('guideClose').addEventListener('click', () => setGuide(false));
+    setGuide(!store.get('guideHidden'));
 
-        function refreshData() {
-            fetchSystemInfo();
-            fetchHealth();
-            fetchMetrics();
-            loadServices();
-        }
+    /* ---------- Theme ---------- */
+    function syncThemeButton() {
+        const dark = document.documentElement.dataset.theme === 'dark';
+        $('themeButton').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    }
+    $('themeButton').addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        store.set('theme', next);
+        syncThemeButton();
+    });
 
-        // Initialize on load
-        window.addEventListener('DOMContentLoaded', refreshData);
-    </script>
+    /* ---------- Refresh ---------- */
+    const AUTO_REFRESH_MS = 15000;
+    let refreshing = false;
+
+    async function refreshAll(auto) {
+        if (refreshing) return;
+        refreshing = true;
+        const button = $('refreshButton');
+        button.disabled = true;
+        if (!auto) $('refreshedAt').textContent = 'Refreshing';
+        const results = await Promise.all([loadBuild(), loadHealth(), loadServices()]);
+        button.disabled = false;
+        refreshing = false;
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        $('refreshedAt').textContent = results.every(Boolean) ? 'Updated ' + time : 'Refresh at ' + time + ' had problems';
+    }
+    $('refreshButton').addEventListener('click', () => refreshAll(false));
+
+    // Keep the page current without a manual refresh, so status changes show up on their own.
+    // Skipped while the tab is hidden or an action is being saved.
+    setInterval(() => {
+        if (document.visibilityState === 'visible' && !state.busy) refreshAll(true);
+    }, AUTO_REFRESH_MS);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshAll(true);
+    });
+
+    syncThemeButton();
+    renderStages();
+    refreshAll(false);
+</script>
 </body>
 </html>
