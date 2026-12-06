@@ -39,10 +39,7 @@ ENV APP_VERSION=${APP_VERSION} \
     SERVER_PORT=8080
 
 # Copy the built jar from the builder stage
-COPY --from=builder /build/target/devops-catalog.jar ./app.jar
-
-# Ensure proper file ownership
-RUN chown -R appuser:appgroup /app
+COPY --chown=appuser:appgroup --from=builder /build/target/devops-catalog.jar ./app.jar
 
 # Switch to non-root user
 USER appuser

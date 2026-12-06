@@ -11,9 +11,6 @@ pipeline {
         // Jenkins Credentials ID for Docker Hub (Optional)
         DOCKER_HUB_CREDS_ID  = 'dockerhub-credentials'
         
-        // Dynamic build tagging
-        SHORT_COMMIT         = "${sh(script: 'git rev-parse --short HEAD || echo local', returnStdout: true).trim()}"
-        IMAGE_TAG            = "${BUILD_NUMBER}-${SHORT_COMMIT}"
     }
 
     options {
@@ -24,11 +21,15 @@ pipeline {
 
     stages {
         stage('Checkout Source') {
-            steps {
-                echo "🚀 Checking out code from repository..."
-                checkout scm
-            }
+    steps {
+        echo "🚀 Checking out code from repository..."
+        checkout scm
+        script {
+            env.SHORT_COMMIT = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+            env.IMAGE_TAG    = "${env.BUILD_NUMBER}-${env.SHORT_COMMIT}"
         }
+    }
+}
 
         stage('Maven Build & Unit Tests') {
             steps {
@@ -94,41 +95,40 @@ pipeline {
         }
 
         stage('Deploy Container') {
-            steps {
-                echo "🚢 Deploying application container on target host..."
-                sh """
-                    # 1. Stop and remove existing container if running
-                    if [ \$(docker ps -aq -f name=^/${CONTAINER_NAME}\$) ]; then
-                        echo "Stopping and removing existing container: ${CONTAINER_NAME}..."
-                        docker stop ${CONTAINER_NAME} || true
-                        docker rm ${CONTAINER_NAME} || true
-                    fi
+    steps {
+        echo "🚢 Deploying application container on target host..."
+        sh """
+            docker network create devops-net || true
+            docker rm -f ${CONTAINER_NAME} || true
 
-                    # 2. Run new container
-                    docker run -d \
-                        --name ${CONTAINER_NAME} \
-                        --restart unless-stopped \
-                        -p ${APP_PORT}:8080 \
-                        -e APP_ENV=production \
-                        -e BUILD_NUMBER="${BUILD_NUMBER}" \
-                        -e GIT_COMMIT="${SHORT_COMMIT}" \
-                        ${DOCKER_REGISTRY_USER}/${IMAGE_NAME}:${IMAGE_TAG}
+            docker run -d \
+                --name ${CONTAINER_NAME} \
+                --network devops-net \
+                --restart unless-stopped \
+                -p ${APP_PORT}:8080 \
+                -e APP_ENV=production \
+                -e BUILD_NUMBER="${BUILD_NUMBER}" \
+                -e GIT_COMMIT="${SHORT_COMMIT}" \
+                ${DOCKER_REGISTRY_USER}/${IMAGE_NAME}:${IMAGE_TAG}
 
-                    # 3. Smoke Test / Healthcheck validation
-                    echo "Waiting for application to start..."
-                    sleep 10
-                    for i in 1 2 3 4 5; do
-                        STATUS=\$(curl -s -o /dev/null -w "%{http_code}" http://localhost:${APP_PORT}/actuator/health || echo "000")
-                        if [ "\$STATUS" = "200" ]; then
-                            echo "✅ Application health check passed! Status: 200 OK"
-                            break
-                        fi
-                        echo "Waiting for health check... (attempt \$i/5)"
-                        sleep 5
-                    done
-                """
-            }
-        }
+            echo "Waiting for container to report healthy..."
+            STATUS=none
+            for i in \$(seq 1 20); do
+                STATUS=\$(docker inspect --format '{{.State.Health.Status}}' ${CONTAINER_NAME} 2>/dev/null || echo none)
+                echo "Health status: \$STATUS (attempt \$i/20)"
+                [ "\$STATUS" = "healthy" ] && break
+                sleep 5
+            done
+
+            if [ "\$STATUS" != "healthy" ]; then
+                echo "❌ Container did not become healthy"
+                docker logs ${CONTAINER_NAME} --tail 50
+                exit 1
+            fi
+            echo "✅ Application is healthy"
+        """
+    }
+}
     }
 
     post {

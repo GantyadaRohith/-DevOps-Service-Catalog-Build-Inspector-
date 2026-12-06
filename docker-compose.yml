@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # The DevOps Catalog Application
   app:
@@ -8,14 +6,28 @@ services:
       dockerfile: Dockerfile
       args:
         APP_VERSION: 1.0.0
-        BUILD_NUMBER: compose-local
-        GIT_COMMIT: compose
+        BUILD_NUMBER: ${BUILD_NUMBER:-compose-local}
+        GIT_COMMIT: ${GIT_COMMIT:-compose}
     container_name: devops-catalog-app
     ports:
       - "8080:8080"
     environment:
-      - APP_ENV=local-docker
+      - APP_ENV=${APP_ENV:-local-docker}
       - SERVER_PORT=8080
+    restart: unless-stopped
+
+  # Order service (chaos control demo)
+  order-service:
+    build: ./order-service
+    image: order-service:latest
+    container_name: order-service
+    ports:
+      - "5001:5001"
+    environment:
+      - CATALOG_URL=http://devops-catalog-app:8080
+      - SERVICE_HOST=order-service
+    depends_on:
+      - app
     restart: unless-stopped
 
   # Optional Local Jenkins Controller (for testing the pipeline locally)
@@ -35,3 +47,7 @@ services:
 
 volumes:
   jenkins_data:
+
+networks:
+  default:
+    name: devops-net

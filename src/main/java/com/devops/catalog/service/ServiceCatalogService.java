@@ -26,6 +26,10 @@ public class ServiceCatalogService {
                 ServiceStatus.DEGRADED, "staging-order.internal.net", 8080, "Order-Team"));
         registerService(new ServiceResource("svc-notify", "notification-dispatcher", "dev",
                 ServiceStatus.HEALTHY, "dev-notify.internal.net", 7000, "Messaging-Team"));
+        registerService(new ServiceResource("svc-weathergpt-api", "weathergpt-backend", "prod",
+                ServiceStatus.HEALTHY, "weathergpt-conversational-weather-local.onrender.com", 443, "Rohith"));
+        registerService(new ServiceResource("svc-weathergpt-web", "weathergpt-frontend", "prod",
+                ServiceStatus.HEALTHY, "weathergpt-ai-powered.vercel.app", 443, "Rohith"));
     }
 
     public List<ServiceResource> getAllServices() {
